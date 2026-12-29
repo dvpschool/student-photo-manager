@@ -27,9 +27,10 @@ impl PhotoApp {
 }
 
 impl eframe::App for PhotoApp {
-    fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
-        ui::top_bar(ctx, self);
-        ui::status_bar(ctx, self);
-        ui::central_panel(ctx, self);
+    /// egui 0.38: the root UI is drawn in `ui`, and panels are placed inside it.
+    fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+        ui::top_bar(ui, self);
+        ui::status_bar(ui, self);
+        ui::central_panel(ui, self);
     }
 }

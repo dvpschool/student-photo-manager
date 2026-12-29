@@ -1,8 +1,8 @@
 use crate::app::PhotoApp;
 
 /// Top navigation: app name, camera status placeholder, and output folder setting.
-pub fn top_bar(ctx: &egui::Context, app: &mut PhotoApp) {
-    egui::TopBottomPanel::top("top_bar").show(ctx, |ui| {
+pub fn top_bar(ui: &mut egui::Ui, app: &mut PhotoApp) {
+    egui::Panel::top("top_bar").show(ui, |ui| {
         ui.add_space(4.0);
         ui.horizontal(|ui| {
             ui.heading("Student Photo Manager");
@@ -21,8 +21,8 @@ pub fn top_bar(ctx: &egui::Context, app: &mut PhotoApp) {
 }
 
 /// Bottom status bar: record counts (zero until Phase 3) and the last operation message.
-pub fn status_bar(ctx: &egui::Context, app: &PhotoApp) {
-    egui::TopBottomPanel::bottom("status_bar").show(ctx, |ui| {
+pub fn status_bar(ui: &mut egui::Ui, app: &PhotoApp) {
+    egui::Panel::bottom("status_bar").show(ui, |ui| {
         ui.horizontal(|ui| {
             ui.label("Total: 0");
             ui.separator();
@@ -40,8 +40,8 @@ pub fn status_bar(ctx: &egui::Context, app: &PhotoApp) {
 }
 
 /// Main workspace. Phase 2 only shows a welcome message; roster and camera panels come later.
-pub fn central_panel(ctx: &egui::Context, _app: &mut PhotoApp) {
-    egui::CentralPanel::default().show(ctx, |ui| {
+pub fn central_panel(ui: &mut egui::Ui, _app: &mut PhotoApp) {
+    egui::CentralPanel::default().show(ui, |ui| {
         ui.vertical_centered(|ui| {
             ui.add_space(80.0);
             ui.heading("Foundation ready");
