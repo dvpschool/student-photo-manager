@@ -16,8 +16,13 @@ toml = "1"
 tracing = "0.1"
 tracing-subscriber = "0.3"
 
-# Optional features are added in later phases:
-#   nokhwa (camera), rusqlite (database), calamine + rust_xlsxwriter (excel), adb (optional)
+# Phase 3: roster database, CSV import/export, and file dialogs.
+rusqlite = { version = "0.44", features = ["bundled"] }
+csv = "1.4"
+rfd = "0.18"
+
+# Added in later phases:
+#   nokhwa (camera), calamine + rust_xlsxwriter (excel, behind a feature flag), adb (optional)
 
 [features]
 default = []
