@@ -1,0 +1,6 @@
+/target
+/output/
+/data/*.db
+/data/*.toml
+!/data/.gitkeep
+*.tmp
