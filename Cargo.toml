@@ -21,8 +21,12 @@ rusqlite = { version = "0.44", features = ["bundled"] }
 csv = "1.4"
 rfd = "0.18"
 
+# Phase 4: USB camera (Windows Media Foundation) and camera thread messaging.
+nokhwa = { version = "0.10.11", features = ["input-msmf"] }
+crossbeam-channel = "0.5"
+
 # Added in later phases:
-#   nokhwa (camera), calamine + rust_xlsxwriter (excel, behind a feature flag), adb (optional)
+#   calamine + rust_xlsxwriter (excel, behind a feature flag), adb (optional)
 
 [features]
 default = []

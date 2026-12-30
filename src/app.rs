@@ -1,6 +1,7 @@
 use std::path::Path;
 use std::sync::Arc;
 
+use crate::camera::{self, CameraCommand, CameraEntry, CameraEvent, CameraWorker, Frame};
 use crate::config::{self, AppConfig};
 use crate::database::Database;
 use crate::error::AppError;
@@ -18,6 +19,16 @@ pub struct RecordForm {
     pub class_name: String,
 }
 
+/// What the camera panel shows.
+#[derive(Debug, Clone, Default)]
+pub enum CameraStatus {
+    #[default]
+    Off,
+    Starting(String),
+    Live { name: String, width: u32, height: u32 },
+    Error(String),
+}
+
 /// Top-level application state. The UI reads and mutates it; business logic lives in other modules.
 pub struct PhotoApp {
     pub config: AppConfig,
@@ -33,6 +44,14 @@ pub struct PhotoApp {
     pub form: Option<RecordForm>,
     pub pending_delete: Option<RecordId>,
     pub pending_import: Option<ImportReport>,
+    pub camera: CameraWorker,
+    pub cameras: Vec<CameraEntry>,
+    pub selected_camera: Option<usize>,
+    pub camera_status: CameraStatus,
+    /// Latest preview frame, shown as a texture in the camera panel.
+    pub preview: Option<egui::TextureHandle>,
+    /// Most recent still image. Saving to a record is added in Phase 5.
+    pub last_capture: Option<Frame>,
 }
 
 impl PhotoApp {
@@ -50,8 +69,15 @@ impl PhotoApp {
             form: None,
             pending_delete: None,
             pending_import: None,
+            camera: CameraWorker::spawn(),
+            cameras: Vec::new(),
+            selected_camera: None,
+            camera_status: CameraStatus::Off,
+            preview: None,
+            last_capture: None,
         };
         app.reload_tables();
+        app.refresh_cameras();
         app
     }
 
@@ -220,13 +246,100 @@ impl PhotoApp {
             Err(e) => self.set_error(e),
         }
     }
+
+    /// Re-scans the cameras the operating system can see.
+    pub fn refresh_cameras(&mut self) {
+        match camera::list_cameras() {
+            Ok(list) => {
+                self.selected_camera = if list.is_empty() { None } else { Some(0) };
+                self.status_message = Some(format!("{} camera(s) found", list.len()));
+                self.cameras = list;
+            }
+            Err(e) => self.set_error(e),
+        }
+    }
+
+    pub fn start_camera(&mut self) {
+        let Some(entry) = self.selected_camera.and_then(|i| self.cameras.get(i)).cloned() else {
+            self.status_message = Some("No camera selected. Connect Camo and press Refresh.".to_owned());
+            return;
+        };
+        self.camera_status = CameraStatus::Starting(entry.name.clone());
+        self.camera.send(CameraCommand::Start {
+            index: entry.index,
+            name: entry.name,
+        });
+    }
+
+    pub fn stop_camera(&mut self) {
+        self.camera.send(CameraCommand::Stop);
+    }
+
+    pub fn capture_still(&mut self) {
+        self.camera.send(CameraCommand::Capture);
+    }
+
+    /// Applies camera events from the worker thread. Called once per UI frame, never blocks.
+    pub fn poll_camera(&mut self, ctx: &egui::Context) {
+        for event in self.camera.drain_events() {
+            match event {
+                CameraEvent::Started { name, width, height } => {
+                    self.camera_status = CameraStatus::Live { name, width, height };
+                }
+                CameraEvent::Frame(frame) => {
+                    self.show_preview(ctx, &frame);
+                }
+                CameraEvent::Captured(frame) => {
+                    self.status_message = Some(format!("Captured {}x{}", frame.width, frame.height));
+                    self.last_capture = Some(frame);
+                }
+                CameraEvent::Stopped => {
+                    self.camera_status = CameraStatus::Off;
+                    self.preview = None;
+                }
+                CameraEvent::Error(message) => {
+                    self.status_message = Some(format!("Camera: {message}"));
+                    self.camera_status = CameraStatus::Error(message);
+                    self.preview = None;
+                }
+            }
+        }
+    }
+
+    fn show_preview(&mut self, ctx: &egui::Context, frame: &Frame) {
+        let image = egui::ColorImage::from_rgb(
+            [frame.width as usize, frame.height as usize],
+            &frame.rgb,
+        );
+        if let Some(texture) = self.preview.as_mut() {
+            texture.set(image, egui::TextureOptions::LINEAR);
+        } else {
+            self.preview = Some(ctx.load_texture("camera_preview", image, egui::TextureOptions::LINEAR));
+        }
+        // Frames arrive continuously while live, so ask egui to redraw when one arrives.
+        ctx.request_repaint();
+    }
+
+    pub fn camera_status_text(&self) -> String {
+        match &self.camera_status {
+            CameraStatus::Off => "Camera: off".to_owned(),
+            CameraStatus::Starting(name) => format!("Camera: starting {name}"),
+            CameraStatus::Live { name, width, height } => {
+                format!("Camera: live ({name}, {width}x{height})")
+            }
+            CameraStatus::Error(_) => "Camera: error".to_owned(),
+        }
+    }
 }
 
 impl eframe::App for PhotoApp {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+        let ctx = ui.ctx().clone();
+        self.poll_camera(&ctx);
         ui::top_bar(ui, self);
         ui::status_bar(ui, self);
         ui::sidebar(ui, self);
+        ui::camera_panel(ui, self);
         ui::central_panel(ui, self);
     }
 }

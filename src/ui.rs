@@ -1,4 +1,4 @@
-use crate::app::PhotoApp;
+use crate::app::{CameraStatus, PhotoApp};
 use crate::models::{RecordId, TableId};
 use crate::roster::{self, SortKey, StatusFilter};
 
@@ -15,8 +15,7 @@ pub fn top_bar(ui: &mut egui::Ui, app: &mut PhotoApp) {
         ui.horizontal(|ui| {
             ui.heading("Student Photo Manager");
             ui.separator();
-            // Real camera status is wired in Phase 4.
-            ui.label("Camera: not connected");
+            ui.label(app.camera_status_text());
             ui.separator();
             ui.label("Output folder:");
             ui.add(egui::TextEdit::singleline(&mut app.config.output_dir).desired_width(260.0));
@@ -130,6 +129,94 @@ pub fn central_panel(ui: &mut egui::Ui, app: &mut PhotoApp) {
     });
 
     confirm_delete(ui.ctx(), app);
+}
+
+/// Right panel: camera selection, start/stop, live preview, and still capture.
+pub fn camera_panel(ui: &mut egui::Ui, app: &mut PhotoApp) {
+    enum CameraAction {
+        Refresh,
+        Start,
+        Stop,
+        Capture,
+    }
+    let mut action: Option<CameraAction> = None;
+
+    egui::Panel::right("camera_panel")
+        .resizable(false)
+        .default_size(340.0)
+        .show(ui, |ui| {
+            ui.heading("Camera");
+            ui.separator();
+
+            let current_name = app
+                .selected_camera
+                .and_then(|i| app.cameras.get(i))
+                .map(|c| c.name.clone())
+                .unwrap_or_else(|| "No camera found".to_owned());
+            let mut chosen = app.selected_camera;
+            ui.label("Device:");
+            egui::ComboBox::from_id_salt("camera_select")
+                .selected_text(current_name)
+                .show_ui(ui, |ui| {
+                    for (i, cam) in app.cameras.iter().enumerate() {
+                        ui.selectable_value(&mut chosen, Some(i), cam.name.as_str());
+                    }
+                });
+            app.selected_camera = chosen;
+
+            let is_live = matches!(app.camera_status, CameraStatus::Live { .. });
+            let is_running = is_live || matches!(app.camera_status, CameraStatus::Starting(_));
+
+            ui.horizontal(|ui| {
+                if ui.button("Refresh").clicked() {
+                    action = Some(CameraAction::Refresh);
+                }
+                if ui
+                    .add_enabled(!is_running && app.selected_camera.is_some(), egui::Button::new("Start"))
+                    .clicked()
+                {
+                    action = Some(CameraAction::Start);
+                }
+                if ui.add_enabled(is_running, egui::Button::new("Stop")).clicked() {
+                    action = Some(CameraAction::Stop);
+                }
+            });
+
+            ui.separator();
+            ui.label(app.camera_status_text());
+            if let CameraStatus::Error(message) = &app.camera_status {
+                ui.colored_label(egui::Color32::RED, message.as_str());
+            }
+
+            if let Some(texture) = &app.preview {
+                let [w, h] = texture.size();
+                let width = ui.available_width().min(320.0);
+                let height = width * h as f32 / w.max(1) as f32;
+                ui.add(egui::Image::from_texture(texture).fit_to_exact_size(egui::vec2(width, height)));
+            } else {
+                ui.add_space(20.0);
+                ui.label("No preview. Connect Camo on the phone, then press Start.");
+            }
+
+            ui.separator();
+            if ui
+                .add_enabled(is_live, egui::Button::new("Capture still"))
+                .clicked()
+            {
+                action = Some(CameraAction::Capture);
+            }
+            if let Some(frame) = &app.last_capture {
+                ui.label(format!("Last capture: {}x{}", frame.width, frame.height));
+            }
+        });
+
+    match action {
+        Some(CameraAction::Refresh) => app.refresh_cameras(),
+        Some(CameraAction::Start) => app.start_camera(),
+        Some(CameraAction::Stop) => app.stop_camera(),
+        Some(CameraAction::Capture) => app.capture_still(),
+        None => {}
+    }
 }
 
 fn toolbar(ui: &mut egui::Ui, app: &mut PhotoApp) {

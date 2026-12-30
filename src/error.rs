@@ -20,4 +20,7 @@ pub enum AppError {
 
     #[error("{0}")]
     Validation(String),
+
+    #[error("camera error: {0}")]
+    Camera(String),
 }
